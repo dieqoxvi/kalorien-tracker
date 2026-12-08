@@ -96,9 +96,9 @@ input:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 4px color-mix(
 nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 85%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 16px calc(env(safe-area-inset-bottom) + 6px);z-index:5}
 nav .in{max-width:600px;margin:auto;display:flex;align-items:center;justify-content:space-around}
 nav .brand{display:none}
-nav button{color:var(--mute);font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 18px}
+nav button{color:var(--mute);font-size:11px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;flex:1;max-width:96px}
 nav button.on{color:var(--acc-ink)}
-nav .plus{background:var(--acc);color:var(--on-acc);width:58px;height:58px;border-radius:18px;padding:0;margin-top:-28px;box-shadow:0 8px 20px color-mix(in srgb,var(--acc) 40%,transparent);justify-content:center}
+nav .plus{background:var(--acc);color:var(--on-acc);flex:none;width:56px;height:56px;border-radius:18px;padding:0;margin:-26px 6px 0;box-shadow:0 8px 20px color-mix(in srgb,var(--acc) 40%,transparent);justify-content:center}
 nav .plus span{display:none}
 /* Erfassen */
 .search{display:flex;gap:8px;margin:12px 0}
@@ -151,6 +151,30 @@ label.f{display:block;margin:12px 0 6px;font-size:14px;font-weight:600}
 .pgrid{display:grid;gap:14px}
 textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--card);color:var(--ink)}
 
+/* Kalender */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-h{text-align:center;font-size:12px;font-weight:700;color:var(--mute);padding-bottom:4px}
+.cal-d{position:relative;min-height:62px;padding:6px 2px 8px;border-radius:12px;background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;overflow:hidden;border:2px solid transparent}
+.cal-d .dn{font-weight:700;font-size:14px}
+.cal-d .kc{font-size:11px;color:var(--mute);font-weight:600}
+.cal-d i{position:absolute;left:0;bottom:0;height:4px;background:var(--mute)}
+.cal-d.hit{background:var(--acc2)}.cal-d.hit i{background:var(--acc)}
+.cal-d.under i{background:var(--c)}
+.cal-d.over{background:color-mix(in srgb,var(--warn) 12%,var(--card))}.cal-d.over i{background:var(--warn)}
+.cal-d.today{border-color:var(--acc)}
+.cal-d.sel:not(.today){border-color:var(--line)}
+.cal-d.future{opacity:.35;cursor:default}
+.cal-d:not(.future):hover{border-color:var(--acc)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px}
+.legend span{display:flex;align-items:center;gap:6px}
+.lg{width:12px;height:12px;border-radius:4px;display:inline-block}
+.lg.hit{background:var(--acc)}.lg.under{background:var(--c)}.lg.over{background:var(--warn)}
+.calwrap{display:grid;gap:14px;margin-bottom:12px}
+.calstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;gap:8px}
+.calstats b{display:block;font-size:24px;font-weight:800}
+.calstats span{font-size:12px;color:var(--mute)}
+@media (max-width:420px){.cal{gap:4px}.cal-d{border-radius:9px}.cal-d .kc{font-size:10px}}
+
 /* Login */
 .authv{position:fixed;inset:0;z-index:15;background:var(--bg);overflow:auto;display:grid;grid-template-rows:auto 1fr}
 .auth-art{position:relative;overflow:hidden;color:#fff;background:linear-gradient(150deg,var(--hero1),var(--hero2));padding:calc(env(safe-area-inset-top) + 36px) 24px 64px;text-align:center}
@@ -183,17 +207,23 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
   nav .in{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;height:100%}
   nav .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;margin:0 8px 24px}
   nav .brand i{width:36px;height:36px;border-radius:11px;background:var(--acc);display:grid;place-items:center;color:var(--on-acc)}
-  nav button{flex-direction:row;gap:12px;font-size:15px;padding:0 14px;min-height:46px;justify-content:flex-start}
+  nav button{flex-direction:row;gap:12px;font-size:15px;padding:0 14px;min-height:46px;justify-content:flex-start;flex:none;max-width:none}
   nav button.on{background:var(--acc2)}
   nav button:not(.on):not(.plus):hover{background:var(--soft);color:var(--ink)}
-  nav .plus{width:auto;height:50px;margin:0 0 14px;border-radius:14px;flex-direction:row;gap:8px;font-size:15px;box-shadow:none;justify-content:center;color:var(--on-acc)!important}
+  nav .plus{width:auto;height:50px;margin:0 0 14px;flex:none;border-radius:14px;flex-direction:row;gap:8px;font-size:15px;box-shadow:none;justify-content:center;color:var(--on-acc)!important}
   nav .plus.on{background:var(--acc-d)}
   nav .plus span{display:inline}
   nav .plus:hover{background:var(--acc-d)}
   nav .brand{order:-2}nav .plus{order:-1}
   main{margin-left:232px;max-width:none;padding:36px clamp(24px,4vw,56px) 56px}
   main>section{max-width:1080px;margin:0 auto}
-  #v-add{max-width:760px}
+  #v-add,#v-foods{max-width:760px}
+  .calwrap{grid-template-columns:minmax(0,1fr) 220px;align-items:start}
+  .calstats{grid-template-columns:1fr;gap:18px;padding:24px}
+  .cal{gap:8px}.cal-d{min-height:84px}.cal-d .kc{font-size:13px}
+  #v-cal .top .date{order:-1}
+  #v-cal .top .icon{border:1px solid var(--line);background:var(--card);width:42px;min-height:42px}
+  #v-foods .top .icon{display:none}
   .top{margin-bottom:24px}.top .date{text-align:left}.top .date small{display:inline;margin-left:12px;font-size:15px}
   .top .date h1{display:inline;font-size:32px}
   #v-today .top .date{order:-1}
@@ -240,6 +270,9 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
   <symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g></symbol>
   <symbol id="i-eyeoff" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></g></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></g></symbol>
+  <symbol id="i-food" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7c-1.5-2.5-6-2.5-7 1.5-.9 3.6 1.6 9.5 4.5 11 1 .5 1.8 0 2.5-.5.7.5 1.5 1 2.5.5 2.9-1.5 5.4-7.4 4.5-11C18 4.5 13.5 4.5 12 7z"/><path d="M12 7c0-2 1-3.5 2.5-4"/></g></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></g></symbol>
   <symbol id="i-logo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3.5a8.5 8.5 0 1 1-8 5.6"/><path d="M9.5 9v6M12 9v6M14.5 9v6"/></g></symbol>
 </svg>
 
@@ -277,8 +310,34 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
       <div class="sbox"><svg width="20" height="20"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Lebensmittel oder Barcode suchen" autocomplete="off" enterkeyhint="search"></div>
       <button class="btn2" type="submit">Suchen</button>
     </form>
-    <div class="row small mute"><label class="chk"><input type="checkbox" id="chOnly" checked> Produkte aus der Schweiz bevorzugen</label><span class="sp"></span><button type="button" class="add" id="ownBtn">+ Eigenes</button></div>
+    <div class="row small mute" style="flex-wrap:wrap;row-gap:0"><label class="chk"><input type="checkbox" id="chOnly" checked> Schweizer Produkte zuerst</label><span class="sp"></span><button type="button" class="add" id="ownBtn">+ Neues Lebensmittel</button></div>
     <div id="results"></div>
+  </section>
+
+  <!-- KALENDER -->
+  <section id="v-cal" class="hidden">
+    <div class="top">
+      <button class="icon ghost" id="calPrev" aria-label="Vorheriger Monat"><svg width="22" height="22"><use href="#i-left"/></svg></button>
+      <div class="date"><h1 id="calTitle">Kalender</h1><small><button class="add" id="calToday" style="min-height:28px">Aktueller Monat</button></small></div>
+      <button class="icon ghost" id="calNext" aria-label="Nächster Monat"><svg width="22" height="22"><use href="#i-right"/></svg></button>
+    </div>
+    <div class="calwrap">
+      <div class="card"><div class="cal" id="calGrid"></div>
+        <div class="legend small mute"><span><i class="lg hit"></i>im Ziel</span><span><i class="lg under"></i>darunter</span><span><i class="lg over"></i>darüber</span></div>
+      </div>
+      <div class="card calstats" id="calStats"></div>
+    </div>
+    <p class="small mute" style="text-align:center">Tippe auf einen Tag, um ihn zu öffnen oder nachzutragen.</p>
+  </section>
+
+  <!-- MEINE LEBENSMITTEL -->
+  <section id="v-foods" class="hidden">
+    <div class="top"><span class="icon"></span><div class="date"><h1>Meine Lebensmittel</h1><small id="foodsCount"></small></div><span class="icon"></span></div>
+    <div class="row" style="margin-bottom:14px">
+      <div class="sbox"><svg width="20" height="20"><use href="#i-search"/></svg><input id="fq" type="search" placeholder="In meinen Lebensmitteln suchen" autocomplete="off"></div>
+      <button class="btn" id="fNew" style="white-space:nowrap">+ Neu</button>
+    </div>
+    <div id="foodsList"></div>
   </section>
 
   <!-- PROFIL -->
@@ -329,7 +388,9 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
 <nav><div class="in">
   <div class="brand"><i><svg width="22" height="22"><use href="#i-logo"/></svg></i>Kalorien</div>
   <button data-go="today" class="on"><svg width="22" height="22"><use href="#i-today"/></svg>Heute</button>
+  <button data-go="cal"><svg width="22" height="22"><use href="#i-cal"/></svg>Kalender</button>
   <button class="plus" data-go="add" aria-label="Erfassen"><svg width="26" height="26"><use href="#i-plus"/></svg><span>Erfassen</span></button>
+  <button data-go="foods"><svg width="22" height="22"><use href="#i-food"/></svg>Lebensmittel</button>
   <button data-go="goals"><svg width="22" height="22"><use href="#i-user"/></svg>Profil</button>
 </div></nav>
 
@@ -377,9 +438,9 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
   </form>
 </div>
 
-<script src="config.js?v=7"></script>
-<script src="supabase.js?v=7"></script>
-<script src="foods.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="config.js?v=9"></script>
+<script src="supabase.js?v=9"></script>
+<script src="foods.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

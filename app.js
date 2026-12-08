@@ -36,9 +36,9 @@ function sum(list){ const t = {kcal:0,p:0,c:0,f:0}; for (const e of list){ const
 let view = 'today', addMeal = null;
 function go(v, meal){
   view = v; if (v === 'add') addMeal = meal || addMeal || defaultMeal();
-  for (const s of ['today','add','goals']) $('#v-'+s).classList.toggle('hidden', s !== v);
+  for (const s of ['today','add','goals','cal','foods']) $('#v-'+s).classList.toggle('hidden', s !== v);
   document.querySelectorAll('nav [data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === v));
-  if (v === 'today') renderToday(); if (v === 'add') renderAdd(); if (v === 'goals') renderGoals();
+  if (v === 'today') renderToday(); if (v === 'add') renderAdd(); if (v === 'goals') renderGoals(); if (v === 'cal') renderCal(); if (v === 'foods') renderFoods();
   scrollTo(0,0);
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
@@ -85,9 +85,12 @@ function renderAdd(){
   const q = $('#q').value.trim().toLowerCase();
   let h = '';
   if (!q) {
-    const rec = S.recent.slice(0, 25);
+    const own = S.own.slice(0, 8);
+    if (own.length) h += `<div class="sec row"><span class="sp">Meine Lebensmittel</span>${S.own.length > 8 ? '<button class="add" data-go="foods">Alle anzeigen</button>' : ''}</div><div class="card list" style="padding:0;overflow:hidden">${own.map((f,i) => itemHtml(f,i,'own')).join('')}</div>`;
+    const rec = S.recent.filter(r => r.src !== 'own').slice(0, 25);
+    results.rec = rec;
     h += rec.length ? `<div class="sec">Zuletzt verwendet</div><div class="card list" style="padding:0;overflow:hidden">${rec.map((f,i) => itemHtml(f,i,'rec')).join('')}</div>`
-                    : `<div class="empty">Scanne einen Barcode oder suche nach «Reis», «Apfel», «Joghurt» …</div>`;
+                    : own.length ? '' : `<div class="empty">Scanne einen Barcode oder suche nach «Reis», «Apfel», «Joghurt» …</div>`;
   } else {
     results.local = [...S.own, ...BASE, ...S.recent.filter(r => r.src !== 'base' && r.src !== 'own')].filter((f,i,a) => f.name.toLowerCase().includes(q) && a.findIndex(x => x.key === f.key) === i).slice(0, 30);
     if (results.local.length) h += `<div class="sec">Grundnahrungsmittel & Eigene</div><div class="card list" style="padding:0;overflow:hidden">${results.local.map((f,i) => itemHtml(f,i,'local')).join('')}</div>`;
@@ -109,7 +112,7 @@ $('#sForm').addEventListener('submit', e => { e.preventDefault(); const q = $('#
 $('#results').addEventListener('click', e => {
   const b = e.target.closest('[data-pick]'); if (!b) return;
   const [sec, i] = b.dataset.pick.split(':');
-  const f = sec === 'rec' ? S.recent[+i] : sec === 'local' ? results.local[+i] : results[sec][+i];
+  const f = sec === 'rec' ? results.rec[+i] : sec === 'own' ? S.own[+i] : sec === 'local' ? results.local[+i] : results[sec][+i];
   if (f) openFood(f);
 });
 $('#ownBtn').onclick = () => openOwn();
@@ -186,6 +189,7 @@ function openFood(src, opt = {}){
     <label class="f" for="sG">Menge (g bzw. ml)</label>
     <div class="row"><button class="btn2 icon" id="sMinus" aria-label="weniger">−</button><input id="sG" type="number" inputmode="decimal" step="any" value="${r1(g)}" style="text-align:center;font-size:20px;font-weight:700"><button class="btn2 icon" id="sPlus" aria-label="mehr">+</button></div>
     <div class="chips">${chips.map(c => `<button data-g="${c}">${f.serving && c === f.serving.g ? 'Portion ('+r1(c)+' g)' : c+' g'}</button>`).join('')}</div>
+    <label class="f">Mahlzeit</label>
     <div class="seg">${MEALS.map(([id,n]) => `<button data-m="${id}" class="${id===meal?'on':''}">${n.replace('essen','')}</button>`).join('')}</div>
     <p class="small mute" style="margin:4px 0 12px">Pro 100 g: ${r0(f.n.kcal)} kcal · Protein ${r1(f.n.p)} g · Kohlenhydrate ${r1(f.n.c)} g · Fett ${r1(f.n.f)} g</p>
     <div class="row">${isEdit ? '<button class="btn2" id="sDel">Löschen</button>' : ''}<button class="btn sp" id="sOk">${isEdit ? 'Speichern' : 'Hinzufügen'}</button></div>`);
@@ -212,23 +216,84 @@ function openFood(src, opt = {}){
 }
 
 // ---------- Eigenes Lebensmittel ----------
-function openOwn(pre = {}){
-  const v = sheet(`<h2 style="font-size:20px">Eigenes Lebensmittel</h2>
-    <p class="small mute">Werte von der Verpackung abschreiben, pro 100 g.${pre.code ? ' Barcode '+esc(pre.code)+' wird gespeichert.' : ''}</p>
-    <label class="f" for="oN">Name</label><input id="oN" value="${esc(pre.name||'')}">
-    <div class="grid2"><div><label class="f" for="oK">kcal /100 g</label><input id="oK" type="number" inputmode="decimal" step="any"></div>
-    <div><label class="f" for="oP">Protein g</label><input id="oP" type="number" inputmode="decimal" step="any"></div>
-    <div><label class="f" for="oC">Kohlenhydrate g</label><input id="oC" type="number" inputmode="decimal" step="any"></div>
-    <div><label class="f" for="oF">Fett g</label><input id="oF" type="number" inputmode="decimal" step="any"></div></div>
-    <button class="btn" id="oOk" style="width:100%;margin-top:14px">Weiter</button>`);
+function openOwn(pre = {}, then = 'add'){
+  const edit = !!(pre.key && pre.src === 'own'), n = pre.n || {};
+  const val = x => x == null || x === 0 && !edit ? '' : x;
+  const v = sheet(`<h2 style="font-size:20px">${edit ? 'Lebensmittel bearbeiten' : 'Neues Lebensmittel'}</h2>
+    <p class="small mute" style="margin:4px 0 0">Werte von der Verpackung abschreiben, pro 100 g. Es wird in deinem Konto gespeichert und steht dir danach immer unter «Meine Lebensmittel» zur Verfügung.</p>
+    <label class="f" for="oN">Name</label><input id="oN" value="${esc(pre.name||'')}" placeholder="z.B. Birchermüesli Mama">
+    <label class="f" for="oB">Marke (optional)</label><input id="oB" value="${esc(pre.brand||'')}">
+    <div class="grid2"><div><label class="f" for="oK">kcal /100 g</label><input id="oK" type="number" inputmode="decimal" step="any" value="${val(n.kcal)}"></div>
+    <div><label class="f" for="oP">Protein g</label><input id="oP" type="number" inputmode="decimal" step="any" value="${val(n.p)}"></div>
+    <div><label class="f" for="oC">Kohlenhydrate g</label><input id="oC" type="number" inputmode="decimal" step="any" value="${val(n.c)}"></div>
+    <div><label class="f" for="oF">Fett g</label><input id="oF" type="number" inputmode="decimal" step="any" value="${val(n.f)}"></div></div>
+    <div class="grid2"><div><label class="f" for="oS">Portion in g (optional)</label><input id="oS" type="number" inputmode="decimal" step="any" value="${pre.serving ? pre.serving.g : ''}" placeholder="z.B. 250"></div>
+    <div><label class="f" for="oCode">Barcode (optional)</label><input id="oCode" inputmode="numeric" value="${esc(pre.code||'')}"></div></div>
+    <div class="row" style="margin-top:16px">${edit ? '<button class="btn2" id="oDel">Löschen</button>' : ''}<button class="btn sp" id="oOk">${then === 'add' ? 'Speichern und erfassen' : 'Speichern'}</button></div>`);
   v.querySelector('#oOk').onclick = () => {
     const num = id => parseFloat((v.querySelector(id).value||'').replace(',','.')) || 0;
     const name = v.querySelector('#oN').value.trim(); if (!name) return toast('Bitte einen Namen eingeben');
-    const f = {key:'own:'+(pre.code || Date.now()), code:pre.code||'', name, src:'own', n:{kcal:num('#oK'), p:num('#oP'), c:num('#oC'), f:num('#oF')}};
+    const code = v.querySelector('#oCode').value.replace(/\D/g, ''), sg = num('#oS');
+    const f = {key: edit ? pre.key : 'own:' + (code || uid()), code, name, brand:v.querySelector('#oB').value.trim(), src:'own',
+      n:{kcal:num('#oK'), p:num('#oP'), c:num('#oC'), f:num('#oF')}, serving: sg > 0 ? {g:sg, label:sg+' g'} : null, u:Date.now()};
     if (!f.n.kcal) return toast('Bitte kcal pro 100 g eingeben');
-    f.u = Date.now(); S.own = [f, ...S.own.filter(x => x.key !== f.key)]; save(); openFood(f);
+    S.del = S.del.filter(x => x !== f.key);
+    S.own = [f, ...S.own.filter(x => x.key !== f.key)];
+    S.recent = S.recent.map(x => x.key === f.key ? {...f, lastG:x.lastG} : x);
+    save();
+    if (then === 'add') openFood(f); else { closeSheet(); toast(edit ? 'Gespeichert' : 'Lebensmittel gespeichert'); rerender(); }
+  };
+  if (edit) v.querySelector('#oDel').onclick = () => {
+    S.own = S.own.filter(x => x.key !== pre.key); S.recent = S.recent.filter(x => x.key !== pre.key); S.del.push(pre.key); save(); closeSheet(); rerender();
+    toast('Gelöscht', 5000, 'Rückgängig', () => { S.del = S.del.filter(x => x !== pre.key); S.own = [pre, ...S.own]; save(); rerender(); });
   };
 }
+
+// ---------- Meine Lebensmittel ----------
+function renderFoods(){
+  const q = ($('#fq').value || '').trim().toLowerCase();
+  const list = S.own.map((f, i) => [f, i]).filter(([f]) => !q || (f.name + ' ' + (f.brand||'')).toLowerCase().includes(q)).sort((a, b) => a[0].name.localeCompare(b[0].name, 'de'));
+  $('#foodsList').innerHTML = !S.own.length
+    ? `<div class="card empty"><b style="color:var(--ink)">Noch keine eigenen Lebensmittel</b><br>Leg Sachen an, die du oft isst und die keinen Barcode haben, z.B. dein Müesli oder ein Familienrezept. Sie werden in deinem Konto gespeichert.</div>`
+    : list.length ? `<div class="card list" style="padding:0;overflow:hidden">${list.map(([f, i]) => `<div class="item" style="padding-right:8px"><button class="nm" data-fadd="${i}" style="text-align:left;padding:0;min-height:0"><b>${esc(f.name)}</b><span>${esc(f.brand ? f.brand + ' · ' : '')}${r0(f.n.kcal)} kcal · P ${r1(f.n.p)} · K ${r1(f.n.c)} · F ${r1(f.n.f)} /100 g${f.serving ? ' · Portion ' + r1(f.serving.g) + ' g' : ''}</span></button><button class="add" data-fadd="${i}">+ Erfassen</button><button class="icon ghost" data-fedit="${i}" aria-label="Bearbeiten"><svg width="20" height="20"><use href="#i-edit"/></svg></button></div>`).join('')}</div>`
+    : `<div class="empty">Nichts gefunden für «${esc(q)}».</div>`;
+  $('#foodsCount').textContent = S.own.length ? `${S.own.length} gespeichert` : '';
+}
+$('#fq').addEventListener('input', renderFoods);
+$('#fNew').onclick = () => openOwn({}, 'list');
+$('#foodsList').addEventListener('click', e => {
+  const a = e.target.closest('[data-fadd]'), ed = e.target.closest('[data-fedit]');
+  if (ed) return openOwn(S.own[+ed.dataset.fedit], 'list');
+  if (a) { addMeal = addMeal || defaultMeal(); openFood(S.own[+a.dataset.fadd]); }
+});
+
+// ---------- Kalender ----------
+let calMonth = new Date(); calMonth.setDate(1);
+function renderCal(){
+  const y = calMonth.getFullYear(), m = calMonth.getMonth(), goal = S.settings.kcal || 1;
+  $('#calTitle').textContent = calMonth.toLocaleDateString('de-CH', {month:'long', year:'numeric'});
+  const first = new Date(y, m, 1), offset = (first.getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate(), tk = today(), sel = dkey(day);
+  let h = ['Mo','Di','Mi','Do','Fr','Sa','So'].map(d => `<div class="cal-h">${d}</div>`).join('') + '<div></div>'.repeat(offset);
+  const vals = [];
+  for (let d = 1; d <= days; d++) {
+    const k = dkey(new Date(y, m, d)), list = S.log[k] || [], kc = sum(list).kcal, pct = kc / goal;
+    if (list.length) vals.push(kc);
+    const cls = !list.length ? '' : pct > 1.05 ? 'over' : pct >= 0.85 ? 'hit' : 'under';
+    h += `<button class="cal-d ${cls}${k === tk ? ' today' : ''}${k === sel ? ' sel' : ''}${k > tk ? ' future' : ''}" data-day="${k}" ${k > tk ? 'disabled' : ''}>
+      <span class="dn">${d}</span>${list.length ? `<span class="kc num">${r0(kc).toLocaleString('de-CH')}</span><i style="width:${Math.min(100, pct * 100)}%"></i>` : ''}</button>`;
+  }
+  $('#calGrid').innerHTML = h;
+  const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  const hit = vals.filter(v => v / goal >= 0.85 && v / goal <= 1.05).length;
+  $('#calStats').innerHTML = [[vals.length, 'Tage erfasst'], [vals.length ? r0(avg).toLocaleString('de-CH') : '–', 'kcal im Schnitt'], [hit, 'Tage im Ziel']].map(([n, l]) => `<div><b class="num">${n}</b><span>${l}</span></div>`).join('');
+  const now = new Date(); $('#calNext').style.visibility = (y > now.getFullYear() || (y === now.getFullYear() && m >= now.getMonth())) ? 'hidden' : 'visible';
+}
+$('#v-today .date').addEventListener('click', () => { calMonth = new Date(day.getFullYear(), day.getMonth(), 1); go('cal'); });
+$('#v-today .date').style.cursor = 'pointer'; $('#v-today .date').title = 'Kalender öffnen';
+$('#calPrev').onclick = () => { calMonth.setMonth(calMonth.getMonth() - 1); renderCal(); };
+$('#calNext').onclick = () => { calMonth.setMonth(calMonth.getMonth() + 1); renderCal(); };
+$('#calToday').onclick = () => { calMonth = new Date(); calMonth.setDate(1); renderCal(); };
+$('#calGrid').addEventListener('click', e => { const b = e.target.closest('[data-day]'); if (!b || b.disabled) return; const [yy, mm, dd] = b.dataset.day.split('-').map(Number); day = new Date(yy, mm - 1, dd); go('today'); });
 
 // ---------- Scanner ----------
 let stream = null, zx = null, scanning = false;
@@ -326,8 +391,8 @@ function merge(a, b){
     if (list.length) out.log[d] = list;
   }
   const byKey = (x, y, n) => { const m = new Map(); for (const f of [...(x||[]), ...(y||[])]) { const o = m.get(f.key); if (!o || (f.u||0) > (o.u||0)) m.set(f.key, o ? {...o, ...f} : f); } return [...m.values()].slice(0, n); };
-  out.recent = byKey(a.recent, b.recent, 60);
-  out.own = byKey(a.own, b.own, 500);
+  out.recent = byKey(a.recent, b.recent, 60).filter(f => !dead.has(f.key));
+  out.own = byKey(a.own, b.own, 500).filter(f => !dead.has(f.key));
   return out;
 }
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
@@ -375,7 +440,7 @@ function renderThemes(){
 }
 $('#themes').addEventListener('click', e => { const b = e.target.closest('[data-theme-id]'); if (!b) return; applyTheme(b.dataset.themeId); S.settings = {...S.settings, theme:b.dataset.themeId, _ts:Date.now()}; save(); renderThemes(); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(document.documentElement.dataset.skin));
-function rerender(){ if (S.settings.theme && S.settings.theme !== document.documentElement.dataset.skin) applyTheme(S.settings.theme); if ($('#sheetHost').innerHTML) return; if (view === 'today') renderToday(); else if (view === 'goals') renderGoals(); else renderAdd(); }
+function rerender(){ if (S.settings.theme && S.settings.theme !== document.documentElement.dataset.skin) applyTheme(S.settings.theme); if ($('#sheetHost').innerHTML) return; if (view === 'today') renderToday(); else if (view === 'goals') renderGoals(); else if (view === 'cal') renderCal(); else if (view === 'foods') renderFoods(); else renderAdd(); }
 
 function useAccount(user){
   Cloud.user = user; KEY = 'kt.v1.' + user.id;
