@@ -119,7 +119,7 @@ function fromOFF(p){
   if (kcal == null) return null;
   const name = p.product_name_de || p.product_name || p.product_name_fr || p.product_name_it || p.generic_name || 'Unbenanntes Produkt';
   const sq = parseFloat(p.serving_quantity);
-  return {key:'off:'+p.code, code:p.code, name, brand:(p.brands||'').split(',')[0].trim(), src:'off',
+  return {key:'off:'+p.code, code:p.code, name, brand:(Array.isArray(p.brands) ? p.brands[0] || '' : (p.brands||'').split(',')[0]).replace(/^[a-z]{2}:/,'').replace(/-/g,' ').trim(), src:'off',
     n:{kcal:+kcal||0, p:+n.proteins_100g||0, c:+n.carbohydrates_100g||0, f:+n.fat_100g||0},
     serving: sq > 0 ? {g:sq, label:p.serving_size || sq+' g'} : null, qty:p.quantity || ''};
 }
@@ -131,10 +131,14 @@ async function getJSON(url, ms = 15000){
 const offErrMsg = e => !navigator.onLine ? 'Offline. Grundnahrungsmittel und Eigene funktionieren trotzdem.' : e.name === 'AbortError' ? 'Open Food Facts antwortet gerade nicht. Später nochmals versuchen.' : 'Open Food Facts nicht erreichbar ('+e.message+').';
 async function remoteSearch(q){
   lastQ = q.toLowerCase(); results.off = null; results.usda = null; results.offErr = results.usdaErr = ''; renderAdd();
-  const ch = $('#chOnly').checked ? '&tagtype_0=countries&tag_contains_0=contains&tag_0=switzerland' : '';
   const fields = 'code,product_name,product_name_de,product_name_fr,brands,nutriments,serving_quantity,serving_size,quantity';
-  const offP = getJSON(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&sort_by=unique_scans_n${ch}&fields=${fields}`)
-    .then(d => { results.off = (d.products||[]).map(fromOFF).filter(Boolean); }).catch(e => { results.offErr = offErrMsg(e); });
+  const qs = q.replace(/[":()\[\]{}^~*?\\/!+-]/g, " ").trim() || q;
+  const sal = qq => getJSON(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(qq)}&langs=de,fr&page_size=25&fields=${fields}`).then(d => (d.hits||[]).map(fromOFF).filter(Boolean));
+  const offP = (async () => {
+    let list = $('#chOnly').checked ? await sal(`${qs} countries:"en:switzerland"`) : [];
+    if (list.length < 8) { const more = await sal(qs); list = [...list, ...more.filter(m => !list.some(x => x.code === m.code))]; }
+    results.off = list.slice(0, 30);
+  })().catch(e => { results.offErr = offErrMsg(e); });
   const key = S.settings.usda || 'DEMO_KEY';
   const usdaP = getJSON(`https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(key)}&query=${encodeURIComponent(q)}&dataType=Foundation,SR%20Legacy&pageSize=15`)
     .then(d => { results.usda = (d.foods||[]).map(fromUSDA).filter(Boolean); })
