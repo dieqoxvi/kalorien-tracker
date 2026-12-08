@@ -7,11 +7,13 @@ const r1 = n => Math.round((n || 0) * 10) / 10;
 const MEALS = [['b','Frühstück'],['l','Mittagessen'],['d','Abendessen'],['s','Snacks']];
 
 // ---------- Speicher ----------
-const KEY = 'kt.v1';
-const DEF = {settings:{kcal:2200,p:140,c:240,f:75,usda:''}, log:{}, recent:[], own:[]};
-let S;
-try { S = Object.assign(structuredClone(DEF), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { S = structuredClone(DEF); }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('Speichern fehlgeschlagen'); } };
+const LEGACY = 'kt.v1';
+let KEY = LEGACY;
+const DEF = {settings:{kcal:2200,p:140,c:240,f:75,usda:''}, log:{}, recent:[], own:[], del:[]};
+const load = k => { try { return Object.assign(structuredClone(DEF), JSON.parse(localStorage.getItem(k) || '{}')); } catch { return structuredClone(DEF); } };
+let S = load(KEY);
+const save = (fromSync) => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast('Speichern fehlgeschlagen'); } if (fromSync !== true) Cloud.schedule(); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // ---------- Datum ----------
 const dkey = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -196,15 +198,15 @@ function openFood(src, opt = {}){
   v.querySelector('#sOk').onclick = () => {
     if (!(g > 0)) return toast('Bitte eine Menge eingeben');
     const k = dkey(day);
-    if (isEdit) { Object.assign(entries(k)[opt.edit], {g, meal}); }
+    if (isEdit) { Object.assign(entries(k)[opt.edit], {g, meal, u:Date.now()}); }
     else {
-      entries(k).push({name:f.name, brand:f.brand||'', src:f.src, code:f.code||'', key:f.key, n:{...f.n}, g, meal, t:Date.now()});
+      entries(k).push({name:f.name, brand:f.brand||'', src:f.src, code:f.code||'', key:f.key, n:{...f.n}, g, meal, t:Date.now(), id:uid()});
       const r = {...f, lastG:g}; delete r.meal; delete r.g; delete r.t;
       S.recent = [r, ...S.recent.filter(x => x.key !== f.key)].slice(0, 60);
     }
     save(); closeSheet(); toast(isEdit ? 'Gespeichert' : `${r0(calc(f.n,g).kcal)} kcal hinzugefügt`); go('today');
   };
-  if (isEdit) v.querySelector('#sDel').onclick = () => { const k = dkey(day); const [gone] = entries(k).splice(opt.edit, 1); save(); closeSheet(); renderToday(); toast('Gelöscht', 5000, 'Rückgängig', () => { entries(k).splice(opt.edit, 0, gone); save(); renderToday(); }); };
+  if (isEdit) v.querySelector('#sDel').onclick = () => { const k = dkey(day); const [gone] = entries(k).splice(opt.edit, 1); S.del.push(gone.id || String(gone.t)); save(); closeSheet(); renderToday(); toast('Gelöscht', 5000, 'Rückgängig', () => { entries(k).splice(opt.edit, 0, gone); S.del = S.del.filter(x => x !== (gone.id || String(gone.t))); save(); renderToday(); }); };
   upd();
 }
 
@@ -223,7 +225,7 @@ function openOwn(pre = {}){
     const name = v.querySelector('#oN').value.trim(); if (!name) return toast('Bitte einen Namen eingeben');
     const f = {key:'own:'+(pre.code || Date.now()), code:pre.code||'', name, src:'own', n:{kcal:num('#oK'), p:num('#oP'), c:num('#oC'), f:num('#oF')}};
     if (!f.n.kcal) return toast('Bitte kcal pro 100 g eingeben');
-    S.own = [f, ...S.own.filter(x => x.key !== f.key)]; save(); openFood(f);
+    f.u = Date.now(); S.own = [f, ...S.own.filter(x => x.key !== f.key)]; save(); openFood(f);
   };
 }
 
@@ -274,6 +276,7 @@ $('#photo').addEventListener('change', async e => {
 
 // ---------- Ziele ----------
 function renderGoals(){
+  renderAccount();
   const g = S.settings; $('#gK').value = g.kcal; $('#gP').value = g.p; $('#gC').value = g.c; $('#gF').value = g.f; $('#usda').value = g.usda || '';
   hint();
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
@@ -283,8 +286,8 @@ function renderGoals(){
 }
 function hint(){ const p = +$('#gP').value||0, c = +$('#gC').value||0, f = +$('#gF').value||0, k = +$('#gK').value||0; const m = p*4 + c*4 + f*9; $('#gHint').textContent = `Makros ergeben ${r0(m)} kcal${k ? ` (${m > k ? '+' : ''}${r0(m-k)} zum Kalorienziel)` : ''}.`; }
 ['#gK','#gP','#gC','#gF'].forEach(s => $(s).addEventListener('input', hint));
-$('#gSave').onclick = () => { const n = s => Math.max(0, parseFloat($(s).value) || 0); S.settings = {...S.settings, kcal:n('#gK')||2000, p:n('#gP'), c:n('#gC'), f:n('#gF'), usda:$('#usda').value.trim()}; save(); toast('Ziele gespeichert'); renderGoals(); };
-$('#usda').addEventListener('change', () => { S.settings.usda = $('#usda').value.trim(); save(); });
+$('#gSave').onclick = () => { const n = s => Math.max(0, parseFloat($(s).value) || 0); S.settings = {...S.settings, kcal:n('#gK')||2000, p:n('#gP'), c:n('#gC'), f:n('#gF'), usda:$('#usda').value.trim(), _ts:Date.now()}; save(); toast('Ziele gespeichert'); renderGoals(); };
+$('#usda').addEventListener('change', () => { S.settings.usda = $('#usda').value.trim(); S.settings._ts = Date.now(); save(); });
 $('#exBtn').onclick = async () => {
   const data = JSON.stringify(S);
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], {type:'application/json'})); a.download = `kalorien-backup-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } catch {}
@@ -292,7 +295,7 @@ $('#exBtn').onclick = async () => {
 };
 $('#imBtn').onclick = () => { $('#ioTxt').classList.toggle('hidden'); $('#imGo').classList.toggle('hidden'); };
 $('#imGo').onclick = () => {
-  try { const d = JSON.parse($('#ioTxt').value); if (!d.log || !d.settings) throw 0; S = Object.assign(structuredClone(DEF), d); save(); toast('Import übernommen'); $('#ioTxt').value = ''; go('today'); }
+  try { const d = JSON.parse($('#ioTxt').value); if (!d.log || !d.settings) throw 0; S = merge(S, Object.assign(structuredClone(DEF), d)); save(); toast('Import übernommen'); $('#ioTxt').value = ''; go('today'); }
   catch { toast('Das sieht nicht nach einem Backup dieser App aus'); }
 };
 
@@ -306,7 +309,124 @@ function toast(msg, ms = 2800, action, fn){
 }
 
 // ---------- Start ----------
-document.addEventListener('visibilitychange', () => { if (document.hidden && scanning) stopScan(); });
+// ---------- Zusammenführen (mehrere Geräte) ----------
+function merge(a, b){
+  const out = structuredClone(DEF);
+  out.del = [...new Set([...(a.del||[]), ...(b.del||[])])].slice(-3000);
+  const dead = new Set(out.del), eid = e => e.id || String(e.t), ver = e => e.u || e.t || 0;
+  const sa = a.settings || {}, sb = b.settings || {}, ta = sa._ts || 0, tb = sb._ts || 0;
+  const isDef = x => ['kcal','p','c','f'].every(k => x[k] === DEF.settings[k]) && !x.usda;
+  const bWins = tb !== ta ? tb > ta : (isDef(sa) && !isDef(sb));
+  out.settings = bWins ? {...sa, ...sb} : {...sb, ...sa};
+  for (const d of new Set([...Object.keys(a.log||{}), ...Object.keys(b.log||{})])) {
+    const m = new Map();
+    for (const e of [...(a.log[d]||[]), ...((b.log||{})[d]||[])]) { const k = eid(e); if (dead.has(k)) continue; if (!m.has(k) || ver(e) > ver(m.get(k))) m.set(k, e); }
+    const list = [...m.values()].sort((x, y) => (x.t||0) - (y.t||0));
+    if (list.length) out.log[d] = list;
+  }
+  const byKey = (x, y, n) => { const m = new Map(); for (const f of [...(x||[]), ...(y||[])]) { const o = m.get(f.key); if (!o || (f.u||0) > (o.u||0)) m.set(f.key, o ? {...o, ...f} : f); } return [...m.values()].slice(0, n); };
+  out.recent = byKey(a.recent, b.recent, 60);
+  out.own = byKey(a.own, b.own, 500);
+  return out;
+}
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+
+// ---------- Konto & Cloud (Supabase) ----------
+const CFG = window.KT_CONFIG || {};
+const Cloud = {
+  sb: null, user: null, timer: null, busy: false, again: false, state: 'local',
+  on: () => !!(CFG.url && CFG.key && window.supabase),
+  init(){ if (this.on()) this.sb = supabase.createClient(CFG.url, CFG.key, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true}}); },
+  schedule(){ if (!this.user) return; clearTimeout(this.timer); this.setState('pending'); this.timer = setTimeout(() => this.sync(), 1200); },
+  setState(s){ this.state = s; const el = $('#syncState'); if (el) el.textContent = {local:'', pending:'Wird gespeichert …', ok:'In der Cloud gespeichert', off:'Offline: wird später hochgeladen', err:'Cloud-Speichern fehlgeschlagen, neuer Versuch folgt'}[s] || ''; },
+  async sync(){
+    if (!this.user) return;
+    if (this.busy) { this.again = true; return; }
+    this.busy = true;
+    try {
+      const {data, error} = await this.sb.from('kt_state').select('data').eq('user_id', this.user.id).maybeSingle();
+      if (error) throw error;
+      const before = JSON.stringify(S);
+      const merged = data && data.data ? merge(S, data.data) : S;
+      if (!data || !same(merged, data.data)) {
+        const {error:e2} = await this.sb.from('kt_state').upsert({user_id:this.user.id, data:merged, updated_at:new Date().toISOString()});
+        if (e2) throw e2;
+      }
+      if (JSON.stringify(merged) !== before) { S = merged; save(true); rerender(); }
+      this.setState('ok');
+    } catch (e) {
+      console.warn('sync', e); this.setState(navigator.onLine ? 'err' : 'off');
+      clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), navigator.onLine ? 20000 : 60000);
+    } finally { this.busy = false; if (this.again) { this.again = false; this.sync(); } }
+  }
+};
+function rerender(){ if ($('#sheetHost').innerHTML) return; if (view === 'today') renderToday(); else if (view === 'goals') renderGoals(); else renderAdd(); }
+
+function useAccount(user){
+  Cloud.user = user; KEY = 'kt.v1.' + user.id;
+  S = load(KEY);
+  // Daten, die vor dem Login nur auf diesem Gerät lagen, einmalig ins Konto übernehmen
+  try { const old = localStorage.getItem(LEGACY); if (old) { S = merge(S, Object.assign(structuredClone(DEF), JSON.parse(old))); localStorage.removeItem(LEGACY); } } catch {}
+  save(true); $('#auth').classList.add('hidden'); go(view); Cloud.sync();
+}
+function showAuth(mode = 'in', msg = ''){
+  $('#auth').classList.remove('hidden');
+  $('#aTitle').textContent = {in:'Anmelden', up:'Konto erstellen', reset:'Passwort zurücksetzen', newpw:'Neues Passwort'}[mode];
+  $('#aMode').value = mode;
+  $('#aEmailRow').classList.toggle('hidden', mode === 'newpw');
+  $('#aPwRow').classList.toggle('hidden', mode === 'reset');
+  $('#aPw').autocomplete = mode === 'in' ? 'current-password' : 'new-password';
+  $('#aGo').textContent = {in:'Anmelden', up:'Konto erstellen', reset:'Link schicken', newpw:'Passwort speichern'}[mode];
+  $('#aSwitch').textContent = mode === 'in' ? 'Noch kein Konto? Registrieren' : 'Zurück zur Anmeldung';
+  $('#aForgot').classList.toggle('hidden', mode !== 'in');
+  $('#aMsg').textContent = msg;
+}
+const authErr = e => { const m = (e && e.message) || ''; return /Invalid login/i.test(m) ? 'E-Mail oder Passwort stimmt nicht.' : /not confirmed/i.test(m) ? 'Bitte zuerst den Link in der Bestätigungsmail öffnen.' : /already registered/i.test(m) ? 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.' : /least 6|weak/i.test(m) ? 'Das Passwort ist zu kurz oder zu schwach (mind. 6 Zeichen).' : /rate limit/i.test(m) ? 'Zu viele Versuche. Bitte kurz warten.' : !navigator.onLine ? 'Keine Internetverbindung.' : m || 'Unbekannter Fehler.'; };
+$('#aForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const mode = $('#aMode').value, email = $('#aEmail').value.trim(), password = $('#aPw').value, sb = Cloud.sb, btn = $('#aGo');
+  btn.disabled = true; $('#aMsg').textContent = '';
+  try {
+    if (mode === 'in') { const {data, error} = await sb.auth.signInWithPassword({email, password}); if (error) throw error; useAccount(data.user); }
+    else if (mode === 'up') {
+      const {data, error} = await sb.auth.signUp({email, password, options:{emailRedirectTo: location.origin + location.pathname}}); if (error) throw error;
+      if (data.session) useAccount(data.user); else showAuth('in', 'Fast geschafft: Öffne den Link in der Bestätigungsmail und melde dich danach hier an.');
+    }
+    else if (mode === 'reset') { const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname}); if (error) throw error; $('#aMsg').textContent = 'Falls es ein Konto gibt, ist ein Link unterwegs.'; }
+    else if (mode === 'newpw') { const {data, error} = await sb.auth.updateUser({password}); if (error) throw error; toast('Passwort geändert'); useAccount(data.user); }
+  } catch (err) { $('#aMsg').textContent = authErr(err); }
+  finally { btn.disabled = false; }
+});
+$('#aSwitch').onclick = () => showAuth($('#aMode').value === 'in' ? 'up' : 'in');
+$('#aForgot').onclick = () => showAuth('reset');
+$('#aLocal').onclick = () => { $('#auth').classList.add('hidden'); localOnly = true; go('today'); };
+let localOnly = false;
+
+function renderAccount(){
+  const box = $('#account'); if (!box) return;
+  if (!Cloud.on()) { box.innerHTML = '<p class="small mute">Cloud-Speicherung ist noch nicht eingerichtet. Daten bleiben auf diesem Gerät.</p>'; return; }
+  if (Cloud.user) box.innerHTML = `<div class="row"><div class="sp"><b>${esc(Cloud.user.email)}</b><div class="small mute" id="syncState"></div></div><button class="btn2" id="logout">Abmelden</button></div>`;
+  else box.innerHTML = `<div class="row"><div class="sp small mute">Nicht angemeldet. Daten bleiben nur auf diesem Gerät.</div><button class="btn" id="login">Anmelden</button></div>`;
+  Cloud.setState(Cloud.state);
+  box.querySelector('#logout')?.addEventListener('click', async () => { await Cloud.sync(); await Cloud.sb.auth.signOut(); Cloud.user = null; KEY = LEGACY; S = load(KEY); Cloud.setState('local'); showAuth('in', 'Abgemeldet.'); });
+  box.querySelector('#login')?.addEventListener('click', () => showAuth('in'));
+}
+
+// ---------- Start ----------
+document.addEventListener('visibilitychange', () => { if (document.hidden && scanning) stopScan(); if (!document.hidden && Cloud.user) Cloud.sync(); });
+addEventListener('online', () => Cloud.user && Cloud.sync());
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-go('today');
+(async () => {
+  Cloud.init();
+  go('today');
+  if (!Cloud.sb) return;
+  Cloud.sb.auth.onAuthStateChange((ev, session) => {
+    if (ev === 'PASSWORD_RECOVERY') setTimeout(() => showAuth('newpw', 'Wähle ein neues Passwort.'), 0);
+    else if (ev === 'SIGNED_IN' && session && !Cloud.user && $('#aMode').value !== 'newpw') setTimeout(() => useAccount(session.user), 0);
+  });
+  const {data} = await Cloud.sb.auth.getSession();
+  if (data.session) { if (!Cloud.user) useAccount(data.session.user); }
+  else if (!localOnly && $('#aMode').value !== 'newpw') showAuth('in');
+})();
+
 }

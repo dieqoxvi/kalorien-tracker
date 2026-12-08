@@ -112,6 +112,10 @@ label.f{display:block;margin:10px 0 4px;font-size:14px;font-weight:600}
 .week div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:12px;color:var(--mute)}
 .week i{width:100%;max-width:30px;border-radius:6px 6px 2px 2px;background:var(--acc);display:block;margin-bottom:4px}
 .week i.over{background:#b3261e}
+.authv{position:fixed;inset:0;z-index:15;background:var(--bg);overflow:auto;display:flex;justify-content:center;padding:calc(env(safe-area-inset-top) + 40px) 20px 40px}
+.authbox{width:100%;max-width:400px;text-align:center}
+.authbox label.f{text-align:left}
+.btn:disabled{opacity:.6}
 textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--card);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:380px){.hero{grid-template-columns:1fr}}
@@ -174,8 +178,12 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
       <p class="small mute" id="weekAvg"></p>
     </div>
     <div class="card" style="margin-top:14px">
+      <h2>Konto</h2>
+      <div id="account" style="margin-top:8px"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
       <h2>Daten</h2>
-      <p class="small mute">Alles wird nur auf diesem Gerät gespeichert. Sichere es ab und zu mit «Exportieren».</p>
+      <p class="small mute">Zusätzliche Sicherung als Datei, z.B. vor grösseren Änderungen.</p>
       <div class="row"><button class="btn2 sp" id="exBtn">Exportieren</button><button class="btn2 sp" id="imBtn">Importieren</button></div>
       <textarea id="ioTxt" class="hidden" placeholder="Export-Daten hier einfügen"></textarea>
       <button class="btn hidden" id="imGo" style="width:100%;margin-top:8px">Import übernehmen</button>
@@ -204,7 +212,24 @@ textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;border:
   </div>
 </div>
 <div id="toastHost"></div>
+<div class="authv hidden" id="auth">
+  <form class="authbox" id="aForm">
+    <img src="icon.svg" alt="" width="64" height="64" style="border-radius:16px">
+    <h1 id="aTitle">Anmelden</h1>
+    <p class="mute small" style="margin:4px 0 8px">Deine Einträge werden in deinem Konto gespeichert und sind auf allen Geräten gleich.</p>
+    <input type="hidden" id="aMode" value="in">
+    <div id="aEmailRow"><label class="f" for="aEmail">E-Mail</label><input id="aEmail" type="email" autocomplete="username" inputmode="email" required></div>
+    <div id="aPwRow"><label class="f" for="aPw">Passwort</label><input id="aPw" type="password" autocomplete="current-password" minlength="6"></div>
+    <p id="aMsg" class="small" role="status" style="color:var(--acc);min-height:1.4em;margin:8px 0"></p>
+    <button class="btn" id="aGo" type="submit" style="width:100%">Anmelden</button>
+    <button class="ghost" id="aSwitch" type="button" style="width:100%;margin-top:6px">Noch kein Konto? Registrieren</button>
+    <button class="ghost small" id="aForgot" type="button" style="width:100%">Passwort vergessen?</button>
+    <button class="ghost small" id="aLocal" type="button" style="width:100%">Ohne Konto weiter (nur dieses Gerät)</button>
+  </form>
+</div>
 
+<script src="config.js"></script>
+<script src="supabase.js"></script>
 <script src="foods.js"></script>
 <script src="app.js"></script>
 </body>
