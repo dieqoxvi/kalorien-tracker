@@ -51,7 +51,7 @@ function renderToday(){
   $('#next').style.visibility = k >= today() ? 'hidden' : 'visible';
   const rest = g.kcal - t.kcal, C = 2*Math.PI*52, frac = Math.min(t.kcal / (g.kcal||1), 1);
   $('#ringArc').setAttribute('stroke-dasharray', `${frac*C} ${C}`);
-  $('#ringArc').style.stroke = rest < 0 ? '#b3261e' : 'var(--acc)';
+  $('#ringArc').style.stroke = rest < 0 ? 'var(--warn)' : 'var(--acc)';
   $('#rest').textContent = r0(Math.abs(rest)).toLocaleString('de-CH');
   $('#restLbl').textContent = rest < 0 ? 'kcal zu viel' : 'kcal übrig';
   $('#eaten').textContent = r0(t.kcal).toLocaleString('de-CH');
@@ -61,9 +61,9 @@ function renderToday(){
     <div class="bar"><i style="width:${Math.min(100, t[m]/(g[m]||1)*100)}%;background:var(${col})"></i></div></div>`).join('');
   $('#meals').innerHTML = MEALS.map(([id, name]) => {
     const its = list.map((e,i) => [e,i]).filter(([e]) => e.meal === id), mt = sum(its.map(x => x[0]));
-    return `<div class="card meal" style="padding:6px 0 0"><header><h2 class="sp">${name}</h2><span class="num mute small" style="margin-right:4px">${its.length ? r0(mt.kcal)+' kcal' : ''}</span><button class="add" data-addmeal="${id}">+ Hinzufügen</button></header>
+    return `<div class="card meal"><header><h2 class="sp">${name}</h2><span class="num mute small" style="margin-right:4px">${its.length ? r0(mt.kcal)+' kcal' : ''}</span><button class="add" data-addmeal="${id}">+ Hinzufügen</button></header>
       ${its.map(([e,i]) => `<button class="item" data-edit="${i}"><div class="nm"><b>${esc(e.name)}</b><span>${esc(e.brand ? e.brand+' · ' : '')}${r1(e.g)} g</span></div><span class="num">${r0(calc(e.n,e.g).kcal)} kcal</span></button>`).join('')}
-      ${its.length ? '' : '<div style="height:8px"></div>'}</div>`;
+</div>`;
   }).join('');
 }
 $('#prev').onclick = () => { day.setDate(day.getDate()-1); renderToday(); };
@@ -173,6 +173,7 @@ async function lookup(code){
 // ---------- Sheet: Menge wählen ----------
 function sheet(html){ $('#sheetHost').innerHTML = `<div class="veil"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`; const v = $('#sheetHost .veil'); v.addEventListener('click', e => { if (e.target === v) closeSheet(); }); return v; }
 const closeSheet = () => { $('#sheetHost').innerHTML = ''; };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (scanning) stopScan(); else closeSheet(); } });
 function openFood(src, opt = {}){
   const isEdit = opt.edit != null;
   const f = isEdit ? src : src;
@@ -276,7 +277,7 @@ $('#photo').addEventListener('change', async e => {
 
 // ---------- Ziele ----------
 function renderGoals(){
-  renderAccount();
+  renderAccount(); renderThemes();
   const g = S.settings; $('#gK').value = g.kcal; $('#gP').value = g.p; $('#gC').value = g.c; $('#gF').value = g.f; $('#usda').value = g.usda || '';
   hint();
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
@@ -360,44 +361,75 @@ const Cloud = {
     } finally { this.busy = false; if (this.again) { this.again = false; this.sync(); } }
   }
 };
-function rerender(){ if ($('#sheetHost').innerHTML) return; if (view === 'today') renderToday(); else if (view === 'goals') renderGoals(); else renderAdd(); }
+const THEMES = [['gruen','Grün','#f3f6f4','#16a34a'],['blau','Blau','#f3f6fb','#2563eb'],['dunkel','Dunkel','#0b0e0d','#34d399'],['auto','Automatisch','linear-gradient(90deg,#f3f6f4 50%,#0b0e0d 50%)','#16a34a']];
+function applyTheme(t){
+  if (!THEMES.some(x => x[0] === t)) t = 'gruen';
+  document.documentElement.dataset.skin = t;
+  try { localStorage.setItem('kt.theme', t); } catch {}
+  const dark = t === 'dunkel' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#0b0e0d' : (t === 'blau' ? '#2563eb' : '#16a34a');
+}
+function renderThemes(){
+  const cur = document.documentElement.dataset.skin;
+  $('#themes').innerHTML = THEMES.map(([id, name, bg, acc]) => `<button data-theme-id="${id}" class="${id === cur ? 'on' : ''}" aria-pressed="${id === cur}"><span class="sw" style="background:${bg}"><i style="left:14%;right:14%;bottom:18%;height:22%;border-radius:4px;background:${acc}"></i><i style="left:14%;top:18%;width:40%;height:14%;border-radius:3px;background:${acc};opacity:.35"></i></span>${name}</button>`).join('');
+}
+$('#themes').addEventListener('click', e => { const b = e.target.closest('[data-theme-id]'); if (!b) return; applyTheme(b.dataset.themeId); S.settings = {...S.settings, theme:b.dataset.themeId, _ts:Date.now()}; save(); renderThemes(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(document.documentElement.dataset.skin));
+function rerender(){ if (S.settings.theme && S.settings.theme !== document.documentElement.dataset.skin) applyTheme(S.settings.theme); if ($('#sheetHost').innerHTML) return; if (view === 'today') renderToday(); else if (view === 'goals') renderGoals(); else renderAdd(); }
 
 function useAccount(user){
   Cloud.user = user; KEY = 'kt.v1.' + user.id;
   S = load(KEY);
   // Daten, die vor dem Login nur auf diesem Gerät lagen, einmalig ins Konto übernehmen
   try { const old = localStorage.getItem(LEGACY); if (old) { S = merge(S, Object.assign(structuredClone(DEF), JSON.parse(old))); localStorage.removeItem(LEGACY); } } catch {}
-  save(true); $('#auth').classList.add('hidden'); go(view); Cloud.sync();
+  save(true); if (S.settings.theme) applyTheme(S.settings.theme); $('#auth').classList.add('hidden'); go(view); Cloud.sync();
 }
-function showAuth(mode = 'in', msg = ''){
+function showAuth(mode = 'in', msg = '', kind = 'ok'){
   $('#auth').classList.remove('hidden');
-  $('#aTitle').textContent = {in:'Anmelden', up:'Konto erstellen', reset:'Passwort zurücksetzen', newpw:'Neues Passwort'}[mode];
+  const tabbed = mode === 'in' || mode === 'up';
+  $('#aTabs').classList.toggle('hidden', !tabbed);
+  $('#aTabs').querySelectorAll('[data-mode]').forEach(b => { b.classList.toggle('on', b.dataset.mode === mode); b.setAttribute('aria-selected', b.dataset.mode === mode); });
+  $('#aTitle').classList.toggle('hidden', tabbed);
+  $('#aTitle').textContent = {reset:'Passwort zurücksetzen', newpw:'Neues Passwort'}[mode] || '';
+  $('#aSub').textContent = {in:'Willkommen zurück. Melde dich an, um deine Einträge zu sehen.', up:'Erstelle ein kostenloses Konto. Deine Daten sind dann auf allen Geräten gleich.', reset:'Wir schicken dir einen Link, mit dem du ein neues Passwort setzen kannst.', newpw:'Wähle ein neues Passwort für dein Konto.'}[mode];
   $('#aMode').value = mode;
   $('#aEmailRow').classList.toggle('hidden', mode === 'newpw');
   $('#aPwRow').classList.toggle('hidden', mode === 'reset');
   $('#aPw').autocomplete = mode === 'in' ? 'current-password' : 'new-password';
   $('#aGo').textContent = {in:'Anmelden', up:'Konto erstellen', reset:'Link schicken', newpw:'Passwort speichern'}[mode];
-  $('#aSwitch').textContent = mode === 'in' ? 'Noch kein Konto? Registrieren' : 'Zurück zur Anmeldung';
+  $('#aSwitch').classList.toggle('hidden', tabbed);
   $('#aForgot').classList.toggle('hidden', mode !== 'in');
-  $('#aMsg').textContent = msg;
+  $('#aLocal').classList.toggle('hidden', !tabbed);
+  setMsg(msg, kind);
 }
+const setMsg = (m, kind = 'err') => { const el = $('#aMsg'); el.textContent = m || ''; el.className = 'amsg ' + kind; };
+$('#aTabs').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) showAuth(b.dataset.mode); });
+$('#aEye').addEventListener('click', () => {
+  const inp = $('#aPw'), show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  $('#aEye').setAttribute('aria-pressed', show); $('#aEye').setAttribute('aria-label', show ? 'Passwort verbergen' : 'Passwort anzeigen');
+  $('#aEye use').setAttribute('href', show ? '#i-eyeoff' : '#i-eye');
+  inp.focus({preventScroll:true});
+});
 const authErr = e => { const m = (e && e.message) || ''; return /Invalid login/i.test(m) ? 'E-Mail oder Passwort stimmt nicht.' : /not confirmed/i.test(m) ? 'Bitte zuerst den Link in der Bestätigungsmail öffnen.' : /already registered/i.test(m) ? 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.' : /least 6|weak/i.test(m) ? 'Das Passwort ist zu kurz oder zu schwach (mind. 6 Zeichen).' : /rate limit/i.test(m) ? 'Zu viele Versuche. Bitte kurz warten.' : !navigator.onLine ? 'Keine Internetverbindung.' : m || 'Unbekannter Fehler.'; };
 $('#aForm').addEventListener('submit', async e => {
   e.preventDefault();
   const mode = $('#aMode').value, email = $('#aEmail').value.trim(), password = $('#aPw').value, sb = Cloud.sb, btn = $('#aGo');
-  btn.disabled = true; $('#aMsg').textContent = '';
+  btn.disabled = true; setMsg('');
+  if (mode !== 'newpw' && !/^\S+@\S+\.\S+$/.test(email)) { btn.disabled = false; return setMsg('Bitte eine gültige E-Mail-Adresse eingeben.'); }
+  if (mode !== 'reset' && password.length < 6) { btn.disabled = false; return setMsg('Das Passwort braucht mindestens 6 Zeichen.'); }
   try {
     if (mode === 'in') { const {data, error} = await sb.auth.signInWithPassword({email, password}); if (error) throw error; useAccount(data.user); }
     else if (mode === 'up') {
       const {data, error} = await sb.auth.signUp({email, password, options:{emailRedirectTo: location.origin + location.pathname}}); if (error) throw error;
-      if (data.session) useAccount(data.user); else showAuth('in', 'Fast geschafft: Öffne den Link in der Bestätigungsmail und melde dich danach hier an.');
+      if (data.session) useAccount(data.user); else showAuth('in', 'Fast geschafft: Öffne den Link in der Bestätigungsmail und melde dich danach hier an.', 'ok');
     }
-    else if (mode === 'reset') { const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname}); if (error) throw error; $('#aMsg').textContent = 'Falls es ein Konto gibt, ist ein Link unterwegs.'; }
+    else if (mode === 'reset') { const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname}); if (error) throw error; setMsg('Falls es ein Konto gibt, ist ein Link unterwegs.', 'ok'); }
     else if (mode === 'newpw') { const {data, error} = await sb.auth.updateUser({password}); if (error) throw error; toast('Passwort geändert'); useAccount(data.user); }
-  } catch (err) { $('#aMsg').textContent = authErr(err); }
+  } catch (err) { setMsg(authErr(err)); }
   finally { btn.disabled = false; }
 });
-$('#aSwitch').onclick = () => showAuth($('#aMode').value === 'in' ? 'up' : 'in');
+$('#aSwitch').onclick = () => showAuth('in');
 $('#aForgot').onclick = () => showAuth('reset');
 $('#aLocal').onclick = () => { $('#auth').classList.add('hidden'); localOnly = true; go('today'); };
 let localOnly = false;
@@ -408,7 +440,7 @@ function renderAccount(){
   if (Cloud.user) box.innerHTML = `<div class="row"><div class="sp"><b>${esc(Cloud.user.email)}</b><div class="small mute" id="syncState"></div></div><button class="btn2" id="logout">Abmelden</button></div>`;
   else box.innerHTML = `<div class="row"><div class="sp small mute">Nicht angemeldet. Daten bleiben nur auf diesem Gerät.</div><button class="btn" id="login">Anmelden</button></div>`;
   Cloud.setState(Cloud.state);
-  box.querySelector('#logout')?.addEventListener('click', async () => { await Cloud.sync(); await Cloud.sb.auth.signOut(); Cloud.user = null; KEY = LEGACY; S = load(KEY); Cloud.setState('local'); showAuth('in', 'Abgemeldet.'); });
+  box.querySelector('#logout')?.addEventListener('click', async () => { await Cloud.sync(); await Cloud.sb.auth.signOut(); Cloud.user = null; KEY = LEGACY; S = load(KEY); Cloud.setState('local'); showAuth('in', 'Abgemeldet.', 'ok'); });
   box.querySelector('#login')?.addEventListener('click', () => showAuth('in'));
 }
 
@@ -418,10 +450,11 @@ addEventListener('online', () => Cloud.user && Cloud.sync());
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 (async () => {
   Cloud.init();
+  applyTheme(S.settings.theme || document.documentElement.dataset.skin);
   go('today');
   if (!Cloud.sb) return;
   Cloud.sb.auth.onAuthStateChange((ev, session) => {
-    if (ev === 'PASSWORD_RECOVERY') setTimeout(() => showAuth('newpw', 'Wähle ein neues Passwort.'), 0);
+    if (ev === 'PASSWORD_RECOVERY') setTimeout(() => showAuth('newpw'), 0);
     else if (ev === 'SIGNED_IN' && session && !Cloud.user && $('#aMode').value !== 'newpw') setTimeout(() => useAccount(session.user), 0);
   });
   const {data} = await Cloud.sb.auth.getSession();
